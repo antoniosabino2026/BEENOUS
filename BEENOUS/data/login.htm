@@ -1,0 +1,143 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#06172b">
+
+    <title>BEENOUS | Autenticação</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <main class="login-container">
+
+        <section class="login-card">
+
+            <!-- ALTERAÇÃO DE TEMA -->
+            <div class="theme-control">
+
+                <button
+                    type="button"
+                    id="themeToggle"
+                    class="theme-toggle"
+                    aria-label="Ativar tema claro"
+                    title="Alterar tema"
+                    aria-pressed="false">
+
+                    <span id="themeIcon">☀</span>
+
+                </button>
+
+            </div>
+
+            <!-- IDENTIDADE DO SISTEMA -->
+            <header class="login-header">
+
+                <img class="brand-logo" src="assets/logo.png" alt="Logo do sistema">
+
+                </img>
+
+                <h1>BEENOUS</h1>
+
+                <p>
+                    Sistema de Monitoramento e Gestão
+                    Inteligente de Energia
+                </p>
+
+            </header>
+
+            <!-- ÁREA DE AUTENTICAÇÃO -->
+            <div class="login-content">
+
+                <h2>Bem-vindo!</h2>
+
+                <p class="login-description">
+                    Autentique-se para aceder ao sistema.
+                </p>
+
+                <form id="loginForm"
+                      action="/api/auth/login"
+                      method="POST">
+
+                    <!-- UTILIZADOR -->
+                    <div class="form-group">
+
+                        <label for="username">
+                            Nome de utilizador
+                        </label>
+
+                        <input
+                            type="text"
+                            id="username"
+                            name="username"
+                            placeholder="Introduza o utilizador"
+                            autocomplete="username"
+                            required
+                        >
+
+                    </div>
+
+                    <!-- PALAVRA-PASSE -->
+                    <div class="form-group">
+
+                        <label for="password">
+                            Palavra-passe
+                        </label>
+
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            placeholder="Introduza a palavra-passe"
+                            autocomplete="current-password"
+                            required
+                        >
+
+                    </div>
+
+                    <!-- MENSAGENS DE AUTENTICAÇÃO -->
+                    <div
+                        id="loginMessage"
+                        class="login-message"
+                        role="alert"
+                        aria-live="polite">
+                    </div>
+
+                    <!-- BOTÃO DE ENTRADA -->
+                    <button
+                        type="submit"
+                        id="loginButton">
+
+                        Entrar no sistema
+
+                    </button>
+
+                </form>
+
+            </div>
+
+            <!-- RODAPÉ -->
+            <footer class="login-footer">
+
+                <p>
+                    BEENOUS — Better Energy Efficiency
+                </p>
+
+                <span>
+                    Sistema de acesso restrito
+                </span>
+
+            </footer>
+
+        </section>
+
+    </main>
+
+    <script src="login.js"></script>
+
+</body>
+</html>
