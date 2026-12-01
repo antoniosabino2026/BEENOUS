@@ -15,6 +15,7 @@ const loginForm = document.getElementById("loginForm");
 const loginButton = document.getElementById("loginButton");
 const loginMessage = document.getElementById("loginMessage");
 
+const logo = document.getElementById("logo");
 
 /* 2. CONFIGURAÇÕES */
 
@@ -42,6 +43,10 @@ function carregarTema() {
 function aplicarTema(tema) {
 
     const temaClaro = tema === "light";
+
+    logo.src = temaClaro
+        ? "assets/logoClaro.png"
+        : "assets/logo.png";
 
     document.body.classList.toggle(
         "light-theme",
