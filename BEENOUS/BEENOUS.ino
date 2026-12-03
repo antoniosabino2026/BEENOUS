@@ -1,14 +1,18 @@
 
+//CREDENCIAIS DO USUARIO ADMIN
+const char* username = "";
+const char* password = "";
+
 //definição da Rede do Wi-Fi
-const char* rede = "BEENOUS-NRTWORK";
+//const char* rede = "BEENOUS-NRTWORK";
 //const char* rede = "iPhone 8Plus d’António Sabino";
-//const char* rede = "d3ma";
+const char* rede = "d3ma";
 //const char* rede = "Meturiana";
 //const char* rede = "Shadownigth Comercial SNC";
 
-const char* pass = "BEENOUS-PASS";
+//const char* pass = "BEENOUS-PASS";
 //const char* pass = "podeconectar_";
-//const char* pass = "12345678_";
+const char* pass = "12345678_";
 //const char* pass = "podeconectar_";
 //const char* pass = "00000000";
 
@@ -188,15 +192,26 @@ void setup() {
     server.send (200, "application/json", json);
   });
 
+  server.on("/api/auth/logout", HTTP_POST, [](){
+    String json = "{}";
+    server.send (200, "application/json", json);
+  });
+
+  server.on("/api/auth/session", HTTP_GET, [](){
+    String json = "{}";
+    server.send (200, "application/json", json);
+  });
+
+
 
   //==============PRIORIDADES=================
-  server.on("/api/Priority/high", HTTP_GET, []() {
+  server.on("/api/loads/on", HTTP_GET, []() {
     String json = "{}";
     LigarLampada();
     server.send(200, "application/json", json);
   });
 
-  server.on("/api/Priority/low", HTTP_GET, []() {
+  server.on("/api/loads/off", HTTP_GET, []() {
     String json = "{}";
     DesligarLampada();
     server.send(200, "application/json", json);
