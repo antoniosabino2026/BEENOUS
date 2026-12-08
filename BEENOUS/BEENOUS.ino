@@ -1,114 +1,101 @@
 
-//CREDENCIAIS DO USUARIO ADMIN
-const char* username = "";
-const char* password = "";
-
-//definição da Rede do Wi-Fi
-//const char* rede = "BEENOUS-NRTWORK";
+#include <WiFi.h>
+#include <WebSockets.h>
+#include <WebSocketsServer.h>
+#include <WebServer.h>
+#include <Arduino.h>
+#include <Math.h>
+#include <LittleFS.h>
+#include <PZEM004Tv30.h>
+//Programa para ESP32 
+const char* username = "AS";
+const char* password = "BEENOUS-CEO";
+//DEFINIÇÃO DA REDE DO SERVIDOR
+//==============================================
+const char* ssid = "BEENOUS-NETWORK";
 //const char* rede = "iPhone 8Plus d’António Sabino";
-const char* rede = "d3ma";
+//const char* rede = "d3ma";
 //const char* rede = "Meturiana";
 //const char* rede = "Shadownigth Comercial SNC";
 
-//const char* pass = "BEENOUS-PASS";
+const char* pass = "BEENOUS-PASS";
 //const char* pass = "podeconectar_";
-const char* pass = "12345678_";
+//const char* pass = "12345678_";
 //const char* pass = "podeconectar_";
 //const char* pass = "00000000";
+//############################################
 
+PZEM004Tv30 pzem1(Serial2,16,17); // GPIO20 Rx (Tx do PZEM) GPIO21 Tx (Rx do PZEM)
+float VOLTAGE, CURRENT, POWER, energy1, Freq, pf1, va1, VAR1;
 
-
-#include <WebServer.h>
-#include <WiFi.h>
-#include <LittleFS.h>
-
-//DEFINIÇÃO DAS VARIÁVEIS GLOBAIS
-int c;
-c = 0;
 #define ALTA_PRIORIDADE 18
-#define BAIXA_PRIORIDADE 16
+#define BAIXA_PRIORIDADE 4
 
-#define TENSAO1 35
-#define TENSAO2 36
+#define TENSAO1 34
+#define CORRENTE1 35
 
-#define CORRENTE1 32
-#define CORRENTE2 33
+#define FATOR_CALIBRACAO_T 0.509138
+#define FATOR_CALIBRACAO_C 0.000001
 
-//Criação do Objecto JSON
-String ObterDadosJSON(){
-  String json = "{";
-  json += "\"Tensao\": ";
-  json += tensaoGeral;
+//VARIÁVEIS PARA O ESTADO DAS CARGAS
+bool loadHighState = false;
+bool loadLowState = false;
+//Configuração de aquisição
+const int NUM_AMOSTRAS = 8000;
+const int INTERVALO = 250;
 
-  json += ",\"Corrente\": ";
-  json += correnteGeral;
+//variáveis de prrocessamento
+int c = 0;
+//Tensão
+float tensao = 0.0;
+float offsetDC_T = 0.0;
+float rmsCounts_T = 0.0;
 
-  json += ",\"Potencia\": ";
-  json += PotenciaAtiva;
+//CORRENTE
+float corrente = 0.0;
+float offsetDC_C = 0.0;
+float rmsCounts_C = 0.0;
 
-  json += ",\"Energia\": ";
-  json += EnergiaGeral;
+//valor máximo e Mínimp de Tensão e Corrente
+uint16_t valorMaximo_T = 4095;
+uint16_t valorMinimo_T = 0;
 
-  json += ",\"Frequencia\": ";
-  json += Frequencia;
+uint16_t valorMaximo_C = 4095;
+uint16_t valorMinimo_C = 0;
 
-  json += "}";
-  return json;
-}
-
-//ACTUALIZAÇÕES DA INTERFACE PELO WEBSOCKETS
-void BrodcastDados(){
-  websocket.broadcastTXT(ObterDadosJSON());
-}
-
-//CRIAÇÃO DO EVENTO WEBSOCKETS
-void eventoWebSocket(
-  uint8_t numero,
-  WStype_t tipo,
-  uint8_t * payload,
-  size_t comprimento
-){
-  if (tipo == WStype_CONNERCTED)
-  {
-    WebSocket,sendTXT(
-      numero, BroadcastDados()
-      );
-    }
-}
 
 WebServer server(80);
 WebSocketsServer webSocket(81);
-
-void LigarLampada(){
-  digitalWrite(lampada, HIGH);
-}
-void DesligarLampada(){
-  digitalWrite(lampada, LOW);
-}
-
-void setup() {
-    Serial.begin(112500);
-//CONFIGURAÇÃO DA PINAGEM
-  pinMode(ALTA_PRIORIDADE, OUTPUT);
-  pinMode(BAIXA_PRIORIDADE, OUTPUT);
   
+
+//PÁGINA DE LOGIN || AUTENTICAÇÃO
+
+
+void setup() 
+{
+  delay(2000);
+  Serial.begin(115200);
+  Serial.println("\nPZEM004T");
+
+  //==========================================================================
   //Configuração do servidor de arquivos LittleFS
-  if (!LittleFS.begin(true)){
+  if (!LittleFS.begin(true)) {
     Serial.println("Falha ao inicializar o Servidor de Arquivos");
     return;
   }
+
   WiFi.begin(ssid, pass);
-  Serial.println("Arquivos no servidor!");
+  Serial.println("Arquivos HOSPEDADOS no servidor");
   File root = LittleFS.open("/");
   File file = root.openNextFile();
 
-  if(!file){
+  if (!file) {
     Serial.println();
     Serial.println("Nenhum arquivo Hospedado");
     Serial.println();
   }
 
-  while(file){
+  while (file) {
     c += 1;
     Serial.println();
     Serial.print(c);
@@ -122,31 +109,44 @@ void setup() {
   }
 
   Serial.println("SERVIDOR DE ARQUIVOS CONECTADO");
-
-  Serial.println("A conecta a Wi-Fi {}\n", ssid);
-
-  while(WiFi.status() != WL_CONNECTATED){
+  //##########################################################################
+  //############# FIM DA DEFINIÇÃO DO SERVIDOR DE ARQUIVO ####################
+  //##########################################################################
+  //==========================================================================
+  //DEFINIÇÃO DE INICIALIZAÇÃO DA Wi-Fi
+  WiFi.begin(ssid, pass);
+  Serial.print("A conecta a Wi-Fi: ");
+  Serial.println(ssid);
+  while(WiFi.status() != WL_CONNECTED){
     delay(500);
-    Serisl.print(".");
+    Serial.print(".");
   }
-
-  Serial.println("Wi-Fi {}\n conectado com sucesso", ssid);
   Serial.println();
-  Serial.println("IP do servidor {}\n", WiFi.localIP());
+  Serial.print("Wi-Fi conectado com sucesso ");
+  Serial.println(ssid);
+  Serial.println();
+  Serial.print("Endereço IP do servidor: ");
+  Serial.println(WiFi.localIP());
+  //FIM DA DEFINIÇÃO DE INICIALIZAÇÃO DA Wi-Fi
 
-//PÁGINA DE LOGIN || AUTENTICAÇÃO
+  //==========================================================================
+  //CRIAÇÕES DAS API DE COMUNIÇÃO ENTRE O DASHBOARD E O SERVIDOR DO ESP32
+  //==========================================================================
+
+  //PÁGINA DE LOGIN || AUTENTICAÇÃO
   server.on("/", HTTP_GET, []() {
-    File file = LittleFS.open("/login.html", r);
-    if (!file){
+    File file = LittleFS.open("/login.html", "r");
+    if (!file) {
       server.send(404, "text/plain", "Página de Autenticação não encontrada no Servidor(-_~)");
       return;
     }
     server.streamFile(file, "text/html");
     file.close();
   });
+
   server.on("/login.js", HTTP_GET, []() {
-    File file = LittleFS.open("/login.js", r);
-    if(!file){
+    File file = LittleFS.open("/login.js", "r");
+    if (!file) {
       server.send(404, "text/plain", "Arquivo JS para o login não Encontrado no servidor (-_~)");
     }
     server.streamFile(file, "application/javaScript");
@@ -155,8 +155,8 @@ void setup() {
 
   //PÁGINA PRINCIPAL
   server.on("/index.html", HTTP_GET, []() {
-    File file = LittleFS.open("/index.html", r);
-    if(!file){
+    File file = LittleFS.open("/index.html", "r");
+    if (!file) {
       server.send(404, "text/plain", "Página Principal não Encontrada no Servidor (-_~)");
       return;
     }
@@ -165,8 +165,8 @@ void setup() {
   });
 
   server.on("/style.css", HTTP_GET, []() {
-    File file = LittleFS.open("/style.css", r);
-    if(!file){
+    File file = LittleFS.open("/style.css", "r");
+    if (!file) {
       server.send(404, "text/plain", "Folha CSS não encontrada no servidor (-_~)");
     }
     server.streamFile(file, "text/css");
@@ -175,31 +175,37 @@ void setup() {
 
   //JAVASCRIPT PRINCIPAL
   server.on("/script.js", HTTP_GET, []() {
-    File file = LittleFS.open("/script.js", r);
-    if (!file){
-      server.send(404, "text/plain", "JavaScript Principal não encontrado (-_~)"):
+    File file = LittleFS.open("/script.js", "r");
+    if (!file) {
+      server.send(404, "text/plain", "JavaScript Principal não encontrado (-_~)");
     }
     server.streamFile(file, "application/css");
     file.close();
-  })
+  });
 
-//============================================================
+  //============================================================
   //CRIAÇÃO DOS ENDPOINTS PRINCIPAIS
 
   //=================AUTENTICAÇÃO===================
-  server.on("/api/auth/login", HTTP_POST, [](){
-    String json = "{}";
-    server.send (200, "application/json", json);
+  server.on("/api/auth/login", HTTP_POST, []() {
+    String json = "{";
+    json += "\"username\": ";
+    json += username;
+    json += ",\"password\":";
+    json += password;
+    json += "}";
+    return json;
+    server.send(200, "application/json", json);
   });
 
-  server.on("/api/auth/logout", HTTP_POST, [](){
+  server.on("/api/auth/logout", HTTP_POST, []() {
     String json = "{}";
-    server.send (200, "application/json", json);
+    server.send(200, "application/json", json);
   });
 
-  server.on("/api/auth/session", HTTP_GET, [](){
+  server.on("/api/auth/session", HTTP_GET, []() {
     String json = "{}";
-    server.send (200, "application/json", json);
+    server.send(200, "application/json", json);
   });
 
 
@@ -207,29 +213,314 @@ void setup() {
   //==============PRIORIDADES=================
   server.on("/api/loads/on", HTTP_GET, []() {
     String json = "{}";
-    LigarLampada();
+    LigarAll();
     server.send(200, "application/json", json);
   });
 
   server.on("/api/loads/off", HTTP_GET, []() {
     String json = "{}";
-    DesligarLampada();
+    DesligarAll();
     server.send(200, "application/json", json);
   });
-//============================================================
-  
-
-
+  //#####################################################################################
+  //### FIM DAS CRIAÇÕES DAS API DE COMUNIÇÃO ENTRE O DASHBOARD E O SERVIDOR DO ESP32 ###
+  //#####################################################################################
+  //=====================MENSAGEM DE SUCESSO DE INICIALIZAÇÃO============================
+  analogReadResolution(12);
   Serial.println("==========================================");
   Serial.println("============BEENOUS INICIANDO=============");
   Serial.println("==========================================");
-
-
-
+  delay(1000);
 }
 
-void loop() {
-  // put your main code here, to run repeatedly:
-
-}
+void loop() 
+{
+  //==========================================================================
+  //AQUISIÇÃO PELO PZEM-004Tv4
+  //==========================================================================
+  VOLTAGE = pzem1.voltage();
+  VOLTAGE = zeroIfNan(VOLTAGE);
+  CURRENT = pzem1.current();
+  CURRENT = zeroIfNan(CURRENT);
+  POWER = pzem1.power();
+  POWER = zeroIfNan(POWER);
+  energy1 = pzem1.energy() / 1000; //kwh
+  energy1 = zeroIfNan(energy1);
+  Freq = pzem1.frequency();
+  Freq = zeroIfNan(Freq);
+  pf1 = pzem1.pf();
+  pf1 = zeroIfNan(pf1);
+  if (pf1 == 0) 
+  va1 = 0;
+  else 
+  va1 = POWER / pf1;
   
+  if (pf1 == 0) 
+  VAR1 = 0;
+  else
+  VAR1 = POWER / pf1 * sqrt(1-sq(pf1));
+  
+  Serial.println("");
+  Serial.printf("Voltage        : %.2f\ V\n", VOLTAGE);
+  Serial.printf("Current        : %.2f\ A\n", CURRENT);
+  Serial.printf("Power Active   : %.2f\ W\n", POWER);
+  Serial.printf("Frequency      : %.2f\ Hz\n", Freq);
+  Serial.printf("Cosine Phi     : %.2f\ PF\n", pf1);
+  Serial.printf("Energy         : %.2f\ kWh\n", energy1);
+  Serial.printf("Apparent Power : %.2f\ VA\n", va1);
+  Serial.printf("Reactive Power : %.2f\ VAR\n", VAR1);
+  Serial.printf("---------- END ----------");
+  Serial.println("");
+  //##########################################################################
+  //################# FIM DA AQUISIÇÃO PELO PZEM004Tv4 #######################
+  //##########################################################################
+
+  //==========================================================================
+  //AQUISIÇÃO PELO ZMPT101b(sensor de tensão) e ACS712 (sensor de corrente)
+  //==========================================================================
+  uint64_t soma_T = 0;
+  uint64_t somaQuadrados_T = 0;
+
+  //Corrente
+  uint64_t soma_C = 0;
+  uint64_t somaQuadrados_C = 0;
+
+  //Tensão
+  valorMaximo_T = 0;
+  valorMinimo_T = 4095;
+
+  //Corrente
+  valorMaximo_C = 0;
+  valorMinimo_C = 4095;
+
+  uint32_t inicio = micros();
+
+  for (int i = 0; i < NUM_AMOSTRAS; i++) {
+    while ((uint32_t)(micros() - inicio) < (uint32_t)(i * INTERVALO)) {
+    }
+    uint16_t leitura_T = analogRead(TENSAO1);
+    uint16_t leitura_C = analogRead(CORRENTE1);
+    //TENSÃO
+    soma_T += leitura_T;
+    somaQuadrados_T += (uint64_t)leitura_T * leitura_T;
+
+    //CORRENTE
+    soma_C += leitura_C;
+    somaQuadrados_C += (uint64_t)leitura_C * leitura_C;
+
+
+    // TENSÃO
+    if (leitura_T > valorMaximo_T) {
+      valorMaximo_T = leitura_T;
+    }
+
+    if (leitura_T < valorMinimo_T) {
+      valorMinimo_T = leitura_T;
+    }
+
+    // CORRENTE
+    if (leitura_C > valorMaximo_C) {
+      valorMaximo_C = leitura_C;
+    }
+
+    if (leitura_C < valorMinimo_C) {
+      valorMinimo_C = leitura_C;
+    }
+  }
+  //CALCULO DA MÉDIA DO OFFSET DC
+
+  //TENSÃO
+  float media_T = (float)soma_T / NUM_AMOSTRAS;
+  offsetDC_T = media_T;
+
+
+  //CORRENTE
+  float media_C = (float)soma_C / NUM_AMOSTRAS;
+  offsetDC_C = media_C;
+
+
+  //Calculo do RMS AC
+
+  //TENSÃO
+  float mediaQuadrados_T = (float)somaQuadrados_T / NUM_AMOSTRAS;
+
+  float variancia_T = mediaQuadrados_T - (media_T * media_T);
+
+  //CORRENTE
+  float mediaQuadrados_C = (float)somaQuadrados_C / NUM_AMOSTRAS;
+  float variancia_C = mediaQuadrados_C - (media_C * media_C);
+
+
+  if (variancia_T < 0) {
+    variancia_T = 0;
+  }
+  if (variancia_C < 0) {
+    variancia_C = 0;
+  }
+
+  rmsCounts_T = sqrtf(variancia_T);
+  rmsCounts_C = sqrtf(variancia_C);
+
+  //CALIBRAÇÃO PARA AS GRANDEZAS REAIS
+
+  //TENSÃO
+  tensao = rmsCounts_T * FATOR_CALIBRACAO_T;
+
+  //CORRENTE
+  corrente = rmsCounts_C * FATOR_CALIBRACAO_C;
+
+  //APRESENTANDO OS RESULTADOS
+  Serial.println();
+
+  Serial.println("========== BEENOUS V1.1 ===========");
+  Serial.println("======== SENSOR DE TENSÃO =========");
+
+  Serial.print("Offset DC: ");
+  Serial.println(offsetDC_T, 2);
+
+  Serial.print("RMS AC: ");
+  Serial.println(rmsCounts_T, 2);
+
+  Serial.print("Tensão AC: ");
+  Serial.print(tensao, 2);
+  Serial.println(" V");
+
+  Serial.print("ADC mínimo: ");
+  Serial.println(valorMinimo_T);
+
+  Serial.print("ADC máximo: ");
+  Serial.println(valorMaximo_T);
+
+  Serial.print("Pico a Pico: ");
+  Serial.println(valorMaximo_T - valorMinimo_T);
+
+  Serial.println("====================================");
+
+  Serial.println("========== BEENOUS V1.1 ============");
+  Serial.println("======= SENSOR DE CORRENTE =========");
+
+  Serial.print("Offset DC: ");
+  Serial.println(offsetDC_C, 2);
+
+  Serial.print("RMS AC: ");
+  Serial.println(rmsCounts_C, 2);
+
+  Serial.print("Corrente AC: ");
+  Serial.print(corrente, 2);
+  Serial.println(" A");
+
+  Serial.print("ADC mínimo: ");
+  Serial.println(valorMinimo_C);
+
+  Serial.print("ADC máximo: ");
+  Serial.println(valorMaximo_C);
+
+  Serial.print("Pico a Pico: ");
+  Serial.println(valorMaximo_C - valorMinimo_C);
+  //##################################################################################
+  //##FIM DA AQUISIÇÃO PELO ZMPT101b(sensor de tensão) e ACS712 (sensor de corrente)##
+  //##################################################################################
+  //===============================================
+}
+
+
+
+float zeroIfNan(float v) 
+{
+  if (isnan(v)) 
+  v = 0;
+  return v;
+}
+
+//==========================================================================
+ //FUNÇÕES PARA LIGAR E DESLIGAR AS CARGAS
+//==========================================================================
+//LIGAR TODAS AS Caras 
+void LigarAll() {
+  digitalWrite(ALTA_PRIORIDADE, HIGH);
+  digitalWrite(BAIXA_PRIORIDADE, HIGH);
+  loadHighState = true;
+  loadLowState = true;
+}
+
+//DESLIGAR TODAS AS Caras
+void DesligarAll() {
+  digitalWrite(ALTA_PRIORIDADE, LOW);
+  digitalWrite(BAIXA_PRIORIDADE, LOW);
+  loadHighState = false;
+  loadLowState = false;
+}
+ 
+//LIGAR Caras de alta prioridade 
+void LigarHigh() {
+  digitalWrite(ALTA_PRIORIDADE, HIGH);
+  loadHighState = true;
+}
+
+//LIGAR Caras de baixa prioridade 
+void LigarLow() {
+  digitalWrite(BAIXA_PRIORIDADE, HIGH);
+  loadLowState = true;
+}
+
+//DESLIGAR Caras de alta prioridade 
+void DesligarHigh() {
+  digitalWrite(ALTA_PRIORIDADE, LOW);
+  loadHighState = false;
+}
+
+//DESLIGAR Caras de baixa prioridade 
+void DesligarLow() {
+  digitalWrite(BAIXA_PRIORIDADE, LOW);
+  loadLowState = false;
+}
+
+//Criação do Objecto JSON
+String obterDadosJSON(){
+  String json = "{";
+  json += "\"Tensao\": ";
+  json += tensao;
+
+  json += ",\"Corrent_LOWLoad\": ";
+  json += corrente;
+
+  json += ",\"Corrent_HIGHLoad\": ";
+  json += CURRENT;
+
+  json += ",\"Potencia\": ";
+  json += POWER;
+
+  json += ",\"Energia\": ";
+  json += energy1;
+
+  json += ",\"Frequencia\": ";
+  json += Freq;
+
+  json += ",\"lampStateHigh\": ";
+  json += loadHighState ? "true" : "false";
+
+  json += ",\"lampStateLow\": ";
+  json += loadLowState ? "true" : "false";
+
+  json += "}";
+  return json;
+}
+
+//ACTUALIZAÇÕES DA INTERFACE PELO WEBSOCKETS
+void BroadcastDados() {
+  webSocket.broadcastTXT(obterDadosJSON());
+}
+
+//CRIAÇÃO DO EVENTO WEBSOCKETS
+void eventoWebSocket(
+  uint8_t numero,
+  WStype_t tipo,
+  uint8_t * payload,
+  size_t comprimento) {
+  if (tipo == WStype_CONNECTED)
+  {
+    webSocket.sendTXT(
+      numero, BroadcastDados()
+      );
+    }
+}
