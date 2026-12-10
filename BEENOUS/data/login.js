@@ -45,8 +45,8 @@ function aplicarTema(tema) {
     const temaClaro = tema === "light";
 
     logo.src = temaClaro
-        ? "assets/logoClaro.png"
-        : "assets/logo.png";
+        ? "logoClaro.png"
+        : "logo.png";
 
     document.body.classList.toggle(
         "light-theme",

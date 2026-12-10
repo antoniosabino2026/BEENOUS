@@ -1,4 +1,4 @@
-
+#include <ArduinoJson.h>
 #include <WiFi.h>
 #include <WebSockets.h>
 #include <WebSocketsServer.h>
@@ -7,9 +7,31 @@
 #include <Math.h>
 #include <LittleFS.h>
 #include <PZEM004Tv30.h>
-//Programa para ESP32 
-const char* username = "AS";
-const char* password = "BEENOUS-CEO";
+//Programa para ESP32
+// Authentication functions / Funções para a autenticação
+void handleLogin();
+//void handleSession();
+//void handleLogout();
+
+
+// ==========================================
+// AUTHENTICATION - BEENOUS
+// ==========================================
+
+// Administrator credentials (initial demonstration)
+const char* ADMIN_USER = "as-admin";
+const char* ADMIN_PASSWORD = "Beenous@2026";
+
+// Authentication state
+bool utilizadorAutenticado = false;
+
+// Session information
+String sessaoAtual = "";
+unsigned long inicioSessao = 0;
+
+// Session duration: 30 minutes
+const unsigned long DURACAO_SESSAO = 30UL * 60UL * 1000UL;
+
 //DEFINIÇÃO DA REDE DO SERVIDOR
 //==============================================
 const char* ssid = "BEENOUS-NETWORK";
@@ -25,7 +47,7 @@ const char* pass = "BEENOUS-PASS";
 //const char* pass = "00000000";
 //############################################
 
-PZEM004Tv30 pzem1(Serial2,16,17); // GPIO20 Rx (Tx do PZEM) GPIO21 Tx (Rx do PZEM)
+PZEM004Tv30 pzem1(Serial2, 16, 17);  // GPIO20 Rx (Tx do PZEM) GPIO21 Tx (Rx do PZEM)
 float VOLTAGE, CURRENT, POWER, energy1, Freq, pf1, va1, VAR1;
 
 #define ALTA_PRIORIDADE 18
@@ -35,7 +57,7 @@ float VOLTAGE, CURRENT, POWER, energy1, Freq, pf1, va1, VAR1;
 #define CORRENTE1 35
 
 #define FATOR_CALIBRACAO_T 0.509138
-#define FATOR_CALIBRACAO_C 0.000001
+#define FATOR_CALIBRACAO_C 2.585197
 
 //VARIÁVEIS PARA O ESTADO DAS CARGAS
 bool loadHighState = false;
@@ -66,16 +88,74 @@ uint16_t valorMinimo_C = 0;
 
 WebServer server(80);
 WebSocketsServer webSocket(81);
-  
+
 
 //PÁGINA DE LOGIN || AUTENTICAÇÃO
 
+void configurarEndpointAuth() {
+  server.on("/api/auth/login", HTTP_POST, handleLogin);
+  //server.on("/api/auth/sesson", HTTP_GET, handleSession);
+  //server.on("/api/auth/logout", HTTP_POST, handleLogout);
+}
 
-void setup() 
-{
+
+void handleLogin() {
+
+  // Check whether the request contains a body
+  if (!server.hasArg("plain")) {
+
+    server.send(400, "application/json",
+                "{\"success\":false,\"message\":\"Empty request.\"}");
+
+    return;
+  }
+
+  // Receive JSON body
+  String body = server.arg("plain");
+
+  // Create JSON document
+  JsonDocument doc;
+
+  // Deserialize JSON
+  DeserializationError error = deserializeJson(doc, body);
+
+  if (error) {
+
+    server.send(400, "application/json",
+                "{\"success\":false,\"message\":\"Invalid JSON.\"}");
+
+    return;
+  }
+
+  // Extract credentials
+  String username = doc["username"] | "";
+  String password = doc["password"] | "";
+
+  // Validate credentials
+  if (username == ADMIN_USER && password == ADMIN_PASSWORD) {
+
+    utilizadorAutenticado = true;
+
+    inicioSessao = millis();
+
+    // Temporary session identifier for initial testing
+    sessaoAtual = String(esp_random(), HEX);
+
+    server.send(200, "application/json",
+                "{\"success\":true,\"message\":\"Login successful.\"}");
+
+  } else {
+
+    server.send(401, "application/json",
+                "{\"success\":false,\"message\":\"Invalid credentials.\"}");
+  }
+}
+
+void setup() {
   delay(2000);
   Serial.begin(115200);
   Serial.println("\nPZEM004T");
+
 
   //==========================================================================
   //Configuração do servidor de arquivos LittleFS
@@ -84,7 +164,6 @@ void setup()
     return;
   }
 
-  WiFi.begin(ssid, pass);
   Serial.println("Arquivos HOSPEDADOS no servidor");
   File root = LittleFS.open("/");
   File file = root.openNextFile();
@@ -109,6 +188,7 @@ void setup()
   }
 
   Serial.println("SERVIDOR DE ARQUIVOS CONECTADO");
+
   //##########################################################################
   //############# FIM DA DEFINIÇÃO DO SERVIDOR DE ARQUIVO ####################
   //##########################################################################
@@ -117,7 +197,7 @@ void setup()
   WiFi.begin(ssid, pass);
   Serial.print("A conecta a Wi-Fi: ");
   Serial.println(ssid);
-  while(WiFi.status() != WL_CONNECTED){
+  while (WiFi.status() != WL_CONNECTED) {
     delay(500);
     Serial.print(".");
   }
@@ -148,6 +228,7 @@ void setup()
     File file = LittleFS.open("/login.js", "r");
     if (!file) {
       server.send(404, "text/plain", "Arquivo JS para o login não Encontrado no servidor (-_~)");
+      return;
     }
     server.streamFile(file, "application/javaScript");
     file.close();
@@ -168,6 +249,7 @@ void setup()
     File file = LittleFS.open("/style.css", "r");
     if (!file) {
       server.send(404, "text/plain", "Folha CSS não encontrada no servidor (-_~)");
+      return;
     }
     server.streamFile(file, "text/css");
     file.close();
@@ -185,30 +267,7 @@ void setup()
 
   //============================================================
   //CRIAÇÃO DOS ENDPOINTS PRINCIPAIS
-
-  //=================AUTENTICAÇÃO===================
-  server.on("/api/auth/login", HTTP_POST, []() {
-    String json = "{";
-    json += "\"username\": ";
-    json += username;
-    json += ",\"password\":";
-    json += password;
-    json += "}";
-    return json;
-    server.send(200, "application/json", json);
-  });
-
-  server.on("/api/auth/logout", HTTP_POST, []() {
-    String json = "{}";
-    server.send(200, "application/json", json);
-  });
-
-  server.on("/api/auth/session", HTTP_GET, []() {
-    String json = "{}";
-    server.send(200, "application/json", json);
-  });
-
-
+  configurarEndpointAuth();
 
   //==============PRIORIDADES=================
   server.on("/api/loads/on", HTTP_GET, []() {
@@ -227,14 +286,19 @@ void setup()
   //#####################################################################################
   //=====================MENSAGEM DE SUCESSO DE INICIALIZAÇÃO============================
   analogReadResolution(12);
-  Serial.println("==========================================");
-  Serial.println("============BEENOUS INICIANDO=============");
-  Serial.println("==========================================");
+  //#####################################################################################
+  //### INICIALIZAÇÃO DO SERVIDOR ###
+  //#####################################################################################
+  server.begin();//Inicialização do servidor
+  Serial.println("SERVIDOR HTTP INICIADO");
+  Serial.println("========================================================");
+  Serial.println("============BEENOUS - System is alredy ready=============");
+  Serial.println("========================================================");
   delay(1000);
 }
 
-void loop() 
-{
+void loop() {
+  server.handleClient();
   //==========================================================================
   //AQUISIÇÃO PELO PZEM-004Tv4
   //==========================================================================
@@ -244,22 +308,22 @@ void loop()
   CURRENT = zeroIfNan(CURRENT);
   POWER = pzem1.power();
   POWER = zeroIfNan(POWER);
-  energy1 = pzem1.energy() / 1000; //kwh
+  energy1 = pzem1.energy() / 1000;  //kwh
   energy1 = zeroIfNan(energy1);
   Freq = pzem1.frequency();
   Freq = zeroIfNan(Freq);
   pf1 = pzem1.pf();
   pf1 = zeroIfNan(pf1);
-  if (pf1 == 0) 
-  va1 = 0;
-  else 
-  va1 = POWER / pf1;
-  
-  if (pf1 == 0) 
-  VAR1 = 0;
+  if (pf1 == 0)
+    va1 = 0;
   else
-  VAR1 = POWER / pf1 * sqrt(1-sq(pf1));
-  
+    va1 = POWER / pf1;
+
+  if (pf1 == 0)
+    VAR1 = 0;
+  else
+    VAR1 = POWER / pf1 * sqrt(1 - sq(pf1));
+
   Serial.println("");
   Serial.printf("Voltage        : %.2f\ V\n", VOLTAGE);
   Serial.printf("Current        : %.2f\ A\n", CURRENT);
@@ -425,17 +489,16 @@ void loop()
 
 
 
-float zeroIfNan(float v) 
-{
-  if (isnan(v)) 
-  v = 0;
+float zeroIfNan(float v) {
+  if (isnan(v))
+    v = 0;
   return v;
 }
 
 //==========================================================================
- //FUNÇÕES PARA LIGAR E DESLIGAR AS CARGAS
+//FUNÇÕES PARA LIGAR E DESLIGAR AS CARGAS
 //==========================================================================
-//LIGAR TODAS AS Caras 
+//LIGAR TODAS AS Caras
 void LigarAll() {
   digitalWrite(ALTA_PRIORIDADE, HIGH);
   digitalWrite(BAIXA_PRIORIDADE, HIGH);
@@ -450,41 +513,41 @@ void DesligarAll() {
   loadHighState = false;
   loadLowState = false;
 }
- 
-//LIGAR Caras de alta prioridade 
+
+//LIGAR Caras de alta prioridade
 void LigarHigh() {
   digitalWrite(ALTA_PRIORIDADE, HIGH);
   loadHighState = true;
 }
 
-//LIGAR Caras de baixa prioridade 
+//LIGAR Caras de baixa prioridade
 void LigarLow() {
   digitalWrite(BAIXA_PRIORIDADE, HIGH);
   loadLowState = true;
 }
 
-//DESLIGAR Caras de alta prioridade 
+//DESLIGAR Caras de alta prioridade
 void DesligarHigh() {
   digitalWrite(ALTA_PRIORIDADE, LOW);
   loadHighState = false;
 }
 
-//DESLIGAR Caras de baixa prioridade 
+//DESLIGAR Caras de baixa prioridade
 void DesligarLow() {
   digitalWrite(BAIXA_PRIORIDADE, LOW);
   loadLowState = false;
 }
 
 //Criação do Objecto JSON
-String obterDadosJSON(){
+String obterDadosJSON() {
   String json = "{";
   json += "\"Tensao\": ";
   json += tensao;
 
-  json += ",\"Corrent_LOWLoad\": ";
+  json += ",\"Corrent_LowLoad\": ";
   json += corrente;
 
-  json += ",\"Corrent_HIGHLoad\": ";
+  json += ",\"Corrent_HIighLoad\": ";
   json += CURRENT;
 
   json += ",\"Potencia\": ";
@@ -508,19 +571,20 @@ String obterDadosJSON(){
 
 //ACTUALIZAÇÕES DA INTERFACE PELO WEBSOCKETS
 void BroadcastDados() {
-  webSocket.broadcastTXT(obterDadosJSON());
+  String dados = obterDadosJSON();
+  webSocket.broadcastTXT(dados);
+  return;
 }
 
 //CRIAÇÃO DO EVENTO WEBSOCKETS
-void eventoWebSocket(
+String eventoWebSocket(
   uint8_t numero,
   WStype_t tipo,
-  uint8_t * payload,
+  uint8_t* payload,
   size_t comprimento) {
-  if (tipo == WStype_CONNECTED)
-  {
+  if (tipo == WStype_CONNECTED) {
+    String dados = obterDadosJSON();
     webSocket.sendTXT(
-      numero, BroadcastDados()
-      );
-    }
+      numero, dados);
+  }
 }
